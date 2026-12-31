@@ -703,7 +703,7 @@ function petMake(P, spot) {
   function idle() { set('idle', 'front', rnd(6, 20)); }
   function go(to, shoo) {
     if (!shoo && !clear(to)) { idle(); return; }
-    var len = P.motion.stride * px, dir = to > x ? 1 : -1, laps = Math.min(10, Math.round(Math.abs(to - x) / len), Math.floor((dir > 0 ? max - x : x - 4) / len));
+    var len = P.motion.stride * px, dir = to > x ? 1 : -1, laps = Math.min(shoo ? 20 : 10, Math.round(Math.abs(to - x) / len), Math.floor((dir > 0 ? max - x : x - 4) / len));
     if (laps < 1) { idle(); return; }
     walk = { dir: dir, laps: laps, from: x }; set('walk', dir > 0 ? 'moveRight' : 'moveLeft', 0);
   }
@@ -898,7 +898,7 @@ function petBye(id) { var p = petFind(id); if (p) { petStop(); petHome.splice(pe
 var petPics = [], petFun = null, petDir = null, petAct = null, petClock = 0, petWas = 0, petQuiet = 0, petAsked = false;
 function petLonely() { return !!petDir && !petAct && petClock - petQuiet > 10; }
 function petTogether() {
-  if (petHome.length < 2 || petAsked || RM || PETS.playTogether === false) { return; }
+  if (petAsked || RM || PETS.playTogether === false) { return; }
   petAsked = true;
   var js = document.createElement('script'); js.src = BASE + (clean(PETS.folder) || 'pets/') + 'interactions.js';
   js.onload = function () { petFun = window.petFriends(petList, petPics); petDir = petFun.director({ wait: [10, 22], rest: 25 }); petWas = performance.now(); petTurn(petWas); };
@@ -912,7 +912,7 @@ function petStop() {
 }
 function petStage(px) {
   var inOS = state !== 'closed', wide = inOS ? desk.clientWidth : document.documentElement.clientWidth, z = petZoom(inOS, wide), k = z.e * z.d, cv = document.createElement('canvas'), unit = Math.round(px * k);
-  cv.className = 'mos-petstage'; cv.width = Math.ceil(wide * k); cv.height = 50 * unit;
+  cv.className = 'mos-petstage'; cv.width = Math.ceil(wide * k); cv.height = 92 * unit;
   cv.style.width = cv.width / k + 'px'; cv.style.height = cv.height / k + 'px';
   (inOS ? desk : document.body).appendChild(cv);
   var b = cv.getBoundingClientRect();
@@ -922,7 +922,7 @@ function petStage(px) {
 function petTurn(now) {
   if (!document.hidden) { petClock += Math.min(0.3, (now - petWas) / 1000); }
   petWas = now;
-  if (petHome.length > 1 && state !== 'busy') {
+  if (petHome.length && state !== 'busy') {
     var px = petHome[0].px(), wide = (state === 'closed' ? document.documentElement : desk).clientWidth, list = petHome.map(function (p) { return p.actor(); });
     var act = petDir.tick(petClock, list, wide / px, true), at = {};
     list.forEach(function (a) { at[a.id] = a.x; });
@@ -933,7 +933,7 @@ function petTurn(now) {
     }
     if (act) {
       var c = petAct.cv.getContext('2d'), u = petAct.cv.unit;
-      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, petAct.cv.width, petAct.cv.height); c.setTransform(u, 0, 0, u, 0, 50 * u); act.draw(c);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, petAct.cv.width, petAct.cv.height); c.setTransform(u, 0, 0, u, 0, 92 * u); act.draw(c);
     } else if (petAct) { petStop(); }
   } else if (petAct) { petStop(); }
   if (petAct) { requestAnimationFrame(petTurn); } else { setTimeout(function () { petTurn(performance.now()); }, 250); }
