@@ -544,6 +544,9 @@
 .mos-pet img { position: absolute; display: block; max-width: none !important; max-height: none !important; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; image-rendering: pixelated; user-select: none; }
 .mos-desk .mos-pet { position: absolute; z-index: 1; }
 .mos-pet.mos-pethide { opacity: 0; pointer-events: none; }
+.mos-pet.mos-petplay span { visibility: hidden; }
+.mos-petstage { position: fixed; z-index: 900; left: 0; bottom: 0; max-width: none !important; pointer-events: none; image-rendering: pixelated; }
+.mos-desk .mos-petstage { position: absolute; z-index: 1; }
 .mos-pet:focus-visible { outline: 2px dotted #8e2553; outline-offset: -2px; }
 .mos-pet.mos-pethop span { animation: mospet .42s cubic-bezier(.3,.7,.4,1); }
 @keyframes mospet { 0% { transform: translateY(60%); } 45% { transform: translateY(-14%); } 75% { transform: translateY(0); } 88% { transform: translateY(-4%); } 100% { transform: none; } }
