@@ -692,7 +692,7 @@ function petZoom(inOS, wide) {
 // one pet, with its own mood, walk and timer
 function petMake(P, spot) {
   var el = h('<button type="button" class="mos-pet"><span><img alt="" draggable="false"><\/span><\/button>'), img = $('img', el);
-  var px = 2, x = null, max = 0, hover = false, mode = 'idle', row = 1, step = 0, last = 10, awake = rnd(0, 700), blink = rnd(5, 30), next = null, walk = null, timer = null, seen = new WeakMap();
+  var px = 2, x = null, max = 0, hover = false, mode = 'idle', row = 1, step = 0, last = 10, awake = rnd(0, 700), blink = rnd(5, 30), next = null, walk = null, timer = null, seen = new WeakMap(), nosy = Date.now() + rnd(20, 120) * 1000;
   img.src = P.sheet;
   function draw(col, at, lift) {
     img.style.left = -44 * col * px + 'px'; img.style.top = -34 * row * px + 'px';
@@ -723,10 +723,12 @@ function petMake(P, spot) {
     });
     return out;
   }
+  // stops to look at something every few minutes at most
   function notice() {
+    if (Date.now() < nosy) { return false; }
     var t = things().filter(function (o) { return o.near && o.fresh; })[0];
     if (!t) { return false; }
-    seen.set(t.el, Date.now() + 30000); feel(t.mood); return true;
+    seen.set(t.el, Date.now() + 600000); nosy = Date.now() + rnd(120, 240) * 1000; feel(t.mood); return true;
   }
   // how far a spot is from the other pets
   function room(at) { return petHome.reduce(function (m, o) { return o === me ? m : Math.min(m, Math.abs(o.x() - at)); }, max); }
@@ -737,7 +739,7 @@ function petMake(P, spot) {
     if (pal && Math.abs(pal.x() - x) > 70 * px) { go(clamp(pal.x() + (pal.x() > x ? -58 : 58) * px, 4, max)); return; }
     var n = Math.random(), t;
     if (n < (room(x) < 30 * px ? 0.85 : 0.62) && !hover) {
-      t = things().filter(function (o) { return o.fresh && !o.near; });
+      t = Date.now() < nosy ? [] : things().filter(function (o) { return o.fresh && !o.near; });
       if (t.length && Math.random() < 0.6 / petHome.length) { go(t[rnd(0, t.length - 1)].x); return; }
       var spots = [0, 0, 0].map(function () {
         var far = P.motion.stride * px * rnd(3, 10), right = x - far < 4 || (x + far <= max && Math.random() < 0.5);
@@ -745,8 +747,8 @@ function petMake(P, spot) {
       });
       go(spots.sort(function (a, b) { return room(b) - room(a); })[0]);
     }
-    else if (n < 0.74) { set('play', Math.random() < 0.5 ? 'playLeft' : 'playRight', P.actionColumns.length); }
-    else if (n < 0.92) { feel(['happy', 'curious', 'happy', 'surprised'][rnd(0, 3)]); }
+    else if (n < 0.82) { set('play', Math.random() < 0.5 ? 'playLeft' : 'playRight', P.actionColumns.length); }
+    else if (n < 0.92) { feel(Math.random() < 0.8 ? 'happy' : 'surprised'); }
     else if (n < 0.97) { set('idle', Math.random() < 0.5 ? 'left' : 'right', 12); }
     else { set('idle', 'rest', 45); }
   }
@@ -801,7 +803,7 @@ function petMake(P, spot) {
   el.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
   el.addEventListener('pointerenter', function (e) {
     hover = e.pointerType === 'mouse';
-    if (hover && mode === 'idle' && !RM && !(seen.get(el) > Date.now())) { seen.set(el, Date.now() + 15000); feel('curious'); }
+    if (hover && mode === 'idle' && !RM && !(seen.get(el) > Date.now())) { seen.set(el, Date.now() + 60000); feel('curious'); }
   });
   el.addEventListener('pointerleave', function () { hover = false; });
   var me = {
@@ -850,12 +852,12 @@ function petBye(id) { var p = petFind(id); if (p) { petStop(); petHome.splice(pe
 
 // playing together: interactions.js picks who and what, this puts them on a see-through strip along the floor
 var petPics = [], petFun = null, petDir = null, petAct = null, petClock = 0, petWas = 0, petQuiet = 0, petAsked = false;
-function petLonely() { return !!petDir && !petAct && petClock - petQuiet > 25; }
+function petLonely() { return !!petDir && !petAct && petClock - petQuiet > 10; }
 function petTogether() {
   if (petHome.length < 2 || petAsked || RM || PETS.playTogether === false) { return; }
   petAsked = true;
   var js = document.createElement('script'); js.src = BASE + (clean(PETS.folder) || 'pets/') + 'interactions.js';
-  js.onload = function () { petFun = window.petFriends(petList, petPics); petDir = petFun.director(); petWas = performance.now(); petTurn(petWas); };
+  js.onload = function () { petFun = window.petFriends(petList, petPics); petDir = petFun.director({ wait: [10, 22], rest: 25 }); petWas = performance.now(); petTurn(petWas); };
   document.head.appendChild(js);
 }
 function petStop() {
