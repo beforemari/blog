@@ -692,11 +692,11 @@ function petZoom(inOS, wide) {
 // one pet, with its own mood, walk and timer
 function petMake(P, spot) {
   var el = h('<button type="button" class="mos-pet"><span><img alt="" draggable="false"><\/span><\/button>'), img = $('img', el);
-  var px = 2, x = null, max = 0, hover = false, mode = 'idle', row = 1, step = 0, last = 10, awake = rnd(0, 700), blink = rnd(5, 30), next = null, walk = null, timer = null, seen = new WeakMap(), nosy = Date.now() + rnd(20, 120) * 1000;
+  var px = 2, x = null, max = 0, hover = false, mode = 'idle', row = 1, step = 0, last = 10, awake = rnd(0, 700), blink = rnd(5, 30), next = null, walk = null, timer = null, seen = new WeakMap(), nosy = Date.now() + rnd(20, 120) * 1000, high = 0, held = null, moved = false;
   img.src = P.sheet;
   function draw(col, at, lift) {
     img.style.left = -44 * col * px + 'px'; img.style.top = -34 * row * px + 'px';
-    el.style.left = (at === undefined ? x : at) + 'px'; el.style.transform = lift ? 'translateY(' + -lift * px + 'px)' : '';
+    el.style.left = (at === undefined ? x : at) + 'px'; el.style.transform = lift || high ? 'translateY(' + -((lift || 0) * px + high) + 'px)' : '';
   }
   function set(m, r, steps) { mode = m; row = PETROW[r]; step = 0; last = steps; draw(0); }
   function feel(mood, then) { next = then || null; set('feel', mood, 6); }
@@ -770,6 +770,8 @@ function petMake(P, spot) {
       return mode === 'feel' ? 160 : 130;
     }
     if (mode === 'feel') { draw(step); return 160; }
+    if (mode === 'held') { draw(step % 6); return P.motion.frameMs; }
+    if (mode === 'drop') { return 130; }
     if (mode === 'play') { draw(P.actionColumns[step % P.actionColumns.length]); return P.frameMs; }
     if (mode === 'nap') { return 130; }
     if (--blink < -1) { blink = rnd(18, 40); }
@@ -793,14 +795,55 @@ function petMake(P, spot) {
     x += (Math.round(r.left * d) - r.left * d) / (d * z.e); el.style.left = x + 'px';
     el.style.bottom = (r.bottom * d - Math.floor(r.bottom * d)) / (d * z.e) + 'px';
   }
+  // picked up: follows the pointer, then drops back to the floor
+  function lift(e) {
+    if (mode === 'scene') { petStop(); }
+    stay(); awake = 0; next = null; moved = true;
+    var inOS = desk && desk.contains(el), z = petZoom(inOS, 9999);
+    held.x0 = x; held.high = high; held.e = z.e; held.k = z.e * z.d; held.up = true;
+    held.top = Math.max(0, (inOS ? desk.clientHeight : innerHeight) - 32 * px);
+    el.classList.add('mos-petheld'); set('held', 'moveRight', Infinity); petLoop();
+  }
+  function drop() {
+    var up = held && held.up; held = null;
+    if (!up) { return; }
+    el.classList.remove('mos-petheld'); setTimeout(function () { moved = false; }, 60);
+    set('drop', 'surprised', Infinity); draw(3);
+    var v = 0, was = performance.now(), hops = 0;
+    (function fall(now) {
+      if (mode !== 'drop') { return; }
+      var t = RM ? 1 : clamp((now - was) / 1000, 0, 0.05); was = now;
+      v += 900 * px * t; high -= v * t;
+      if (RM || high <= 0) {
+        high = 0;
+        if (!RM && hops++ < 1 && v > 60 * px) { v = -Math.min(v * 0.28, 90 * px); }
+        else { idle(); if (petAct && !clear(x)) { me.shoo(); } else { feel('happy'); } petLoop(); return; }
+      }
+      draw(3); requestAnimationFrame(fall);
+    })(was);
+  }
+  el.addEventListener('pointermove', function (e) {
+    if (!held || e.pointerId !== held.id) { return; }
+    var dx = e.clientX - held.x, dy = e.clientY - held.y;
+    if (!held.up) { if (Math.abs(dx) + Math.abs(dy) < 6) { return; } lift(e); }
+    if (Math.abs(e.clientX - held.last) > 3) { row = e.clientX > held.last ? PETROW.moveRight : PETROW.moveLeft; held.last = e.clientX; }
+    x = clamp(held.x0 + Math.round(dx / held.e * held.k) / held.k, 4, max);
+    high = clamp(held.high - Math.round(dy / held.e * held.k) / held.k, 0, held.top);
+    draw(step % 6);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (k) { el.addEventListener(k, drop); });
   el.addEventListener('click', function () {
+    if (moved || mode === 'drop') { return; }
     if (mode === 'scene') { petStop(); }
     if (mode === 'feel' && row === PETROW.love) { return; }
     stay(); awake = 0;
     if (mode === 'nap') { feel('surprised', function () { feel('love'); }); } else { feel('love'); }
     petLoop();
   });
-  el.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  el.addEventListener('pointerdown', function (e) {
+    e.stopPropagation();
+    if (!e.button && !held) { moved = false; held = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX }; try { el.setPointerCapture(e.pointerId); } catch (err) {} }
+  });
   el.addEventListener('pointerenter', function (e) {
     hover = e.pointerType === 'mouse';
     if (hover && mode === 'idle' && !RM && !(seen.get(el) > Date.now())) { seen.set(el, Date.now() + 60000); feel('curious'); }
@@ -811,8 +854,9 @@ function petMake(P, spot) {
     name: function () { var c = petOwned()[P.id]; el.setAttribute('aria-label', c ? c.name + ', ' + P.label : P.label); },
     start: function () { idle(); fit(); feel('happy'); petLoop(); },
     look: function () { if (!RM && mode === 'idle') { notice(); } },
-    startle: function () { if (!RM && mode !== 'nap' && mode !== 'walk' && mode !== 'scene') { feel('surprised'); } },
+    startle: function () { if (!RM && (mode === 'idle' || mode === 'play' || mode === 'feel')) { feel('surprised'); } },
     move: function (home) {
+      held = null; high = 0; el.classList.remove('mos-petheld'); if (mode === 'held' || mode === 'drop') { idle(); }
       el.classList.add('mos-pethide');
       setTimeout(function () {
         if (petHome.indexOf(me) < 0) { return; }
